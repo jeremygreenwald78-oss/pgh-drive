@@ -31,21 +31,21 @@
  "max_ground_grade_pct": 35.0,
  "water_level_m": 216.35,
  "spawn": {
-  "x": -293.3,
-  "n": -592.2,
+  "x": -186.7,
+  "n": -517.9,
   "heading": 55.7,
   "source": "fort_pitt_tunnel_inbound"
  },
  "issues": [
-  "bridge 'Roberto Clemente Bridge' (way 11713124) only 7.7 m above water",
-  "bridge 'Andy Warhol Bridge' (way 28388921) only 7.2 m above water",
-  "bridge 'Rachel Carson Bridge' (way 55178637) only 6.8 m above water",
+  "bridge 'Roberto Clemente Bridge' (way 11713124) only 7.8 m above water",
+  "bridge 'Andy Warhol Bridge' (way 28388921) only 7.3 m above water",
+  "bridge 'Rachel Carson Bridge' (way 55178637) only 7.0 m above water",
   "grade 35% on 'Heinz Street' (way 459489064) - check DEM/bridge tags"
  ],
  "issue_count": 4,
  "terrain_above_road": 0,
- "build_seconds": 6.3,
+ "build_seconds": 6.6,
  "outlines_replaced_by_parts": 25,
  "buildings_clipped_from_roads": 352,
- "buildings_lifted_over_roads": 14
+ "buildings_lifted_over_roads": 13
 }

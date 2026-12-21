@@ -20,8 +20,8 @@
  },
  "water_level": 216.35,
  "spawn": {
-  "x": -293.3,
-  "n": -592.2,
+  "x": -186.7,
+  "n": -517.9,
   "heading": 55.7,
   "source": "fort_pitt_tunnel_inbound"
  },
@@ -1331,7 +1331,7 @@
   "osm_file": "demo.osm",
   "osm_sha1": "89f697372a97",
   "dem_sha1": "c303bf749ed3",
-  "built_utc": "2026-12-21T18:53:16Z",
+  "built_utc": "2026-12-21T19:18:34Z",
   "dem_file": "dem_demo.tif",
   "dem_crs": "EPSG:4326",
   "dem_res": [

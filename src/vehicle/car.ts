@@ -115,7 +115,33 @@ export class Car {
       const df = s.downforce * sp * sp * STEP;
       this.body.applyImpulse({ x: -upv.x * df, y: -upv.y * df, z: -upv.z * df }, true);
     }
+    this.stickToRoad(sp);
     ctrl.updateVehicle(STEP);
+  }
+
+  private lastContacts = 4;
+  /** Arcade assist: over crests and bumps keep the car planted (no launching, no flying off the road). */
+  private stickToRoad(sp: number) {
+    const contacts = this.wheelsOnGround();
+    const t = this.body.translation();
+    const up = new THREE.Vector3(0, 1, 0).applyQuaternion(this.rot());
+    if (sp < 3 || up.y < 0.5) { this.lastContacts = contacts; return; } // slow or rolled over: no assist
+    const hit = this.world.castRayAndGetNormal(new this.R.Ray(t, { x: 0, y: -1, z: 0 }), 3.0, true, undefined, undefined, undefined, this.body);
+    if (!hit) { this.lastContacts = contacts; return; }
+    const n = hit.normal, m = this.spec.mass;
+    const lv = this.body.linvel();
+    const vn = lv.x * n.x + lv.y * n.y + lv.z * n.z; // velocity away from the surface
+    if (contacts < 4) {
+      // up to +2.5 g toward the road while any wheel is unloaded
+      const g = (contacts === 0 ? 2.5 : 1.2) * 9.81 * m * STEP;
+      this.body.applyImpulse({ x: -n.x * g, y: -n.y * g, z: -n.z * g }, true);
+    }
+    if (vn > 0.4) {
+      // remove most of the velocity that would lift the car off the surface
+      const k = (vn - 0.4) * (contacts < 4 ? 0.75 : 0.35) * m;
+      this.body.applyImpulse({ x: -n.x * k, y: -n.y * k, z: -n.z * k }, true);
+    }
+    this.lastContacts = contacts;
   }
 
   rot() {

@@ -40,6 +40,8 @@ ROAD_CLASSES = {
 }
 SKIP_SERVICE = {"driveway", "parking_aisle", "drive-through", "emergency_access"}
 SKIP_ACCESS = {"no", "private"}
+SMOOTH_SIGMA = {"motorway": 15.0, "motorway_link": 12.0, "trunk": 14.0, "trunk_link": 10.0, "primary": 11.0,
+                "primary_link": 9.0, "secondary": 10.0, "secondary_link": 8.0, "tertiary": 8.0}  # metres; others 6
 TUNNEL_CLEARANCE = 9.0   # m of terrain removed above a tunnel road near portals
 CELL_DEFAULT = 4.0       # terrain grid spacing (m)
 H_QUANT = 0.02           # terrain height quantisation (m)
@@ -278,7 +280,7 @@ def main():
         pts, orig = resample([(x, n, 0.0) for x, n in w["xy"]], 4.0)
         P = np.array(pts)
         d = np.concatenate([[0], np.cumsum(np.hypot(np.diff(P[:, 0]), np.diff(P[:, 1])))])
-        hs = smooth_profile(d, sample_grid(G, P[:, 0], P[:, 1]), 6.0)
+        hs = smooth_profile(d, sample_grid(G, P[:, 0], P[:, 1]), SMOOTH_SIGMA.get(w["class"], 6.0))
         w["_dense"] = (P, d, hs, orig)
         oi = [i for i, o in enumerate(orig) if o]
         for k, i in enumerate(oi):
@@ -407,6 +409,13 @@ def main():
         if w["bridge"] or w["tunnel"]:
             pts = [(x, n, node_h.get(nid, 0.0)) for (x, n), nid in zip(w["xy"], w["nids"])]
             dense, _ = resample(pts, 6.0)
+            D = np.array(dense)
+            dd = np.concatenate([[0], np.cumsum(np.hypot(np.diff(D[:, 0]), np.diff(D[:, 1])))])
+            if len(D) > 3:
+                sm = smooth_profile(dd, D[:, 2], SMOOTH_SIGMA.get(w["class"], 6.0) * 0.8)
+                corr = np.interp(dd, [0, dd[-1]], [D[0, 2] - sm[0], D[-1, 2] - sm[-1]])
+                D[:, 2] = sm + corr
+                dense = [tuple(r) for r in D]
         else:
             P, d, hs, orig = w["_dense"]
             oi = [i for i, o in enumerate(orig) if o]
@@ -722,7 +731,7 @@ def find_spawn(roads, ov):
                     best = (P, L[-1], L)
     if best is not None:
         P, total, L = best
-        s = max(0.0, total - 220.0)
+        s = max(0.0, total - 90.0)
         k = int(np.searchsorted(L, s))
         k = min(max(k, 1), len(P) - 1)
         dx, dn = P[k, 0] - P[k - 1, 0], P[k, 1] - P[k - 1, 1]

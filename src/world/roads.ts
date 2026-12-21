@@ -127,10 +127,11 @@ export class Roads {
       const b = bucket(mid);
       const half = r.w / 2;
       const rank = RANK[r.c] ?? 1;
+      const taper = this.branchTaper(r, P);
       const lift = r.br || r.tu ? 0.02 : 0.05 + rank * 0.015;
       const Rv = rights(P);
-      const L = P.map((p, i) => new THREE.Vector3(p.x - Rv[i].rx * half * Rv[i].s, p.y + lift, p.z - Rv[i].rz * half * Rv[i].s));
-      const Rr = P.map((p, i) => new THREE.Vector3(p.x + Rv[i].rx * half * Rv[i].s, p.y + lift, p.z + Rv[i].rz * half * Rv[i].s));
+      const L = P.map((p, i) => new THREE.Vector3(p.x - Rv[i].rx * half * taper[i] * Rv[i].s, p.y + lift, p.z - Rv[i].rz * half * taper[i] * Rv[i].s));
+      const Rr = P.map((p, i) => new THREE.Vector3(p.x + Rv[i].rx * half * taper[i] * Rv[i].s, p.y + lift, p.z + Rv[i].rz * half * taper[i] * Rv[i].s));
       const surf = r.c === 'service' || r.c === 'living_street' ? ASPHALT_OLD : ASPHALT;
       // deck / road surface (shared verts along the ribbon)
       ribbon(b.vis, L, Rr, surf);
@@ -142,7 +143,7 @@ export class Roads {
         ribbon(b.vis, dropL, L, CURB);
         ribbon(b.vis, Rr, dropR, CURB);
       }
-      if (r.br) this.bridge(r, P, L, Rr, b, ground);
+      if (r.br) this.bridge(r, P, L, Rr, b, ground, taper);
       if (r.tu) this.tunnel(r, P, L, Rr, b, tEnds, ground);
       this.markings(r, P, Rv, lift, b.mark);
     }
@@ -159,6 +160,42 @@ export class Roads {
       }
     }
     return group;
+  }
+
+  /** Width factor per vertex: a branch (ramp) narrows toward the point where it splits from / merges into a
+   *  wider or higher-class road, like a real gore, so the two surfaces don't overlap at different heights. */
+  private branchTaper(r: Road, P: THREE.Vector3[]): number[] {
+    const f = P.map(() => 1);
+    const ends: [number, number][] = [[0, 1], [P.length - 1, -1]];
+    for (const [i0, dir] of ends) {
+      const e = P[i0];
+      let branch = false;
+      const ci = Math.floor(e.x / this.CELL), cj = Math.floor(-e.z / this.CELL);
+      for (let dj = -1; dj <= 1 && !branch; dj++) for (let di = -1; di <= 1 && !branch; di++) {
+        const arr = this.grid.get(`${ci + di},${cj + dj}`);
+        if (!arr) continue;
+        for (let q = 0; q < arr.length; q += 2) {
+          const o = this.roads[arr[q]];
+          if (o === r || o.tu) continue;
+          // the other road passes THROUGH this end (not just starting/ending here as a continuation)
+          const k = arr[q + 1] * 3, p = o.p;
+          if (k === 0 || k + 6 > p.length) continue; // first/last segment of the other road: treat as continuation
+          const ax = p[k], an = p[k + 1], vx = p[k + 3] - ax, vn = p[k + 4] - an, L2 = vx * vx + vn * vn || 1;
+          const t = Math.min(1, Math.max(0, ((e.x - ax) * vx + (-e.z - an) * vn) / L2));
+          const d = Math.hypot(e.x - ax - vx * t, -e.z - an - vn * t);
+          const oh = p[k + 2] + (p[k + 5] - p[k + 2]) * t;
+          if (d < o.w / 2 + 0.5 && Math.abs(oh - e.y) < 1.5 && (o.w >= r.w * 0.9 || (RANK[o.c] ?? 1) > (RANK[r.c] ?? 1))) branch = true;
+        }
+      }
+      if (!branch) continue;
+      let s = 0;
+      for (let i = i0; i >= 0 && i < P.length; i += dir) {
+        if (i !== i0) s += P[i].distanceTo(P[i - dir]);
+        if (s > 40) break;
+        f[i] = Math.min(f[i], 0.3 + 0.7 * (s / 40));
+      }
+    }
+    return f;
   }
 
   /** True if another road's surface lies just outside this edge point at a similar height. */
@@ -188,7 +225,7 @@ export class Roads {
   }
 
   private bridge(r: Road, P: THREE.Vector3[], L: THREE.Vector3[], Rr: THREE.Vector3[], b: Bucket,
-    ground?: { heightAt(x: number, n: number): number; isWater(x: number, n: number): boolean }) {
+    ground?: { heightAt(x: number, n: number): number; isWater(x: number, n: number): boolean }, taper?: number[]) {
     const paint = this.paint(r);
     const up = (arr: THREE.Vector3[], dy: number) => arr.map((p) => new THREE.Vector3(p.x, p.y + dy, p.z));
     // barriers (1.1 m) on both edges, solid in physics, except where another road surface continues
@@ -197,6 +234,7 @@ export class Roads {
       const open = edge.map((p) => this.coveredByOther(r, p.x, -p.z, p.y, sign, P));
       for (let i = 0; i < edge.length - 1; i++) {
         if (open[i] || open[i + 1]) continue;
+        if (taper && (taper[i] < 0.999 || taper[i + 1] < 0.999)) continue; // gore: no railing across the split
         const a = edge[i], c = edge[i + 1];
         const at: [number, number, number] = [a.x, a.y + 1.1, a.z], ct: [number, number, number] = [c.x, c.y + 1.1, c.z];
         for (const g of [b.vis, b.rail]) {

@@ -26,6 +26,7 @@ if (hash) { const p = hash.replace('#@', '').split(',').map(Number); const l = l
 const start = roads.nearest(sx, sn, 60, sh === meta.spawn.heading ? undefined : undefined)!;
 car.place(start.x, start.h + 1, -start.n, sh);
 let dist = 0, stuck = 0, worst = 0, last = { x: start.x, n: start.n };
+let airFrames = 0, airRun = 0, longestAir = 0; const airSpots: string[] = [];
 const names: string[] = [];
 for (let i = 0; i < secs * 60; i++) {
   const t = car.body.translation(), n = -t.z;
@@ -42,9 +43,10 @@ for (let i = 0; i < secs * 60; i++) {
     steer = THREE.MathUtils.clamp(-err * 2.5, -1, 1);
     const nm = near.road.n || near.road.c; if (names[names.length - 1] !== nm) names.push(nm);
   }
-  const target = 17; // ~38 mph
+  const target = +(process.env.SPEED || 17); // m/s (17 = 38 mph)
   car.update({ throttle: car.speed < target ? 1 : 0, brake: car.speed > target + 3 ? 0.5 : 0, steer, handbrake: false });
   W.step();
+  if (car.wheelsOnGround() === 0 && Math.abs(car.speed) > 5) { airFrames++; airRun++; if (airRun === 6) { const q = car.body.translation(); airSpots.push(`x=${q.x.toFixed(0)} n=${(-q.z).toFixed(0)}`); } longestAir = Math.max(longestAir, airRun); } else airRun = 0;
   if (process.env.TRACE && i % 60 === 59) { const q = car.body.translation(); const nn = roads.nearest(q.x, -q.z, 25, q.y - 0.5); console.log(`t=${(i/60).toFixed(0)} x=${q.x.toFixed(1)} n=${(-q.z).toFixed(1)} y=${q.y.toFixed(1)} v=${car.speed.toFixed(1)} road=${nn?.road.id} tu=${nn?.road.tu} roadH=${nn?.h.toFixed(1)} d=${nn?.d.toFixed(1)} steer=${steer.toFixed(2)} wheels=${car.wheelsOnGround()}`); }
   if (i % 60 === 59) {
     const p = car.body.translation(); const d = Math.hypot(p.x - last.x, -p.z - last.n); dist += d; last = { x: p.x, n: -p.z };
@@ -56,6 +58,7 @@ for (let i = 0; i < secs * 60; i++) {
 const p = car.body.translation();
 console.log(`drove ${dist.toFixed(0)} m in ${secs} s, final speed ${(car.speed * 2.237).toFixed(0)} mph, at x=${p.x.toFixed(0)} n=${(-p.z).toFixed(0)} y=${p.y.toFixed(1)}`);
 console.log('route:', names.slice(0, 14).join(' → '));
-const ok = worst < 5 && dist > secs * 8;
+console.log(`airborne: ${(airFrames / 60).toFixed(2)} s total, longest ${(longestAir / 60).toFixed(2)} s, jumps>0.1s at: ${airSpots.slice(0, 8).join('; ') || 'none'}`);
+const ok = worst < 5 && dist > secs * 8 && longestAir < 12;
 console.log(ok ? 'PASS drive test' : 'FAIL drive test (stuck or too slow)');
 process.exitCode = ok ? 0 : 1;
