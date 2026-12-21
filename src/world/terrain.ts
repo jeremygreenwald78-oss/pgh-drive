@@ -13,7 +13,10 @@ export class Terrain {
   readonly xMax: number;
   readonly nMax: number;
 
-  constructor(g: GridMeta, raw: ArrayBuffer, flags: ArrayBuffer, waterLevel: number) {
+  /** Physics-only overrides: tunnel trenches under hillsides (index -> height). */
+  private physOverride = new Map<number, number>();
+
+  constructor(g: GridMeta, raw: ArrayBuffer, flags: ArrayBuffer, waterLevel: number, tunnels?: ArrayBuffer) {
     this.g = g;
     const q = new Uint16Array(raw);
     this.h = new Float32Array(q.length);
@@ -22,6 +25,12 @@ export class Terrain {
     this.waterLevel = waterLevel;
     this.xMax = g.x0 + (g.nx - 1) * g.cell;
     this.nMax = g.n0 + (g.ny - 1) * g.cell;
+    if (tunnels && tunnels.byteLength >= 4) {
+      const n = new Uint32Array(tunnels, 0, 1)[0];
+      const idx = new Uint32Array(tunnels.slice(4, 4 + n * 4));
+      const qq = new Uint16Array(tunnels.slice(4 + n * 4, 4 + n * 6));
+      for (let k = 0; k < n; k++) this.physOverride.set(idx[k], g.hmin + qq[k] * g.q);
+    }
   }
 
   /** Bilinear height at game (x, n). */
@@ -142,7 +151,8 @@ export class Terrain {
     for (let c = 0; c <= ncols; c++) {
       for (let r = 0; r <= nrows; r++) {
         const j = ny - 1 - r; // row 0 = most negative z = northern edge
-        heights[r + c * (nrows + 1)] = this.h[j * nx + c];
+        const k = j * nx + c;
+        heights[r + c * (nrows + 1)] = this.physOverride.get(k) ?? this.h[k];
       }
     }
     const sx = ncols * cell, sz = nrows * cell;

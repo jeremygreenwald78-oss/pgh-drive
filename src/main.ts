@@ -33,9 +33,9 @@ async function main() {
   status.textContent = 'Loading Pittsburgh…';
   const [, data] = await Promise.all([
     RAPIER.init(),
-    fetchWithProgress(['meta.json', 'terrain.bin', 'terrain_flags.bin', 'roads.json', 'buildings.json'], (f) => (bar.style.width = `${Math.round(f * 85)}%`)),
+    fetchWithProgress(['meta.json', 'terrain.bin', 'terrain_flags.bin', 'roads.json', 'buildings.json', 'terrain_tunnels.bin'], (f) => (bar.style.width = `${Math.round(f * 85)}%`)),
   ]);
-  const [meta, terrainBuf, flagBuf, roadList, buildingList] = data as [any, ArrayBuffer, ArrayBuffer, Road[], Building[]];
+  const [meta, terrainBuf, flagBuf, roadList, buildingList, tunnelBuf] = data as [any, ArrayBuffer, ArrayBuffer, Road[], Building[], ArrayBuffer];
   status.textContent = 'Building the city…';
   await new Promise((r) => setTimeout(r, 0));
 
@@ -66,7 +66,7 @@ async function main() {
   // physics + world
   const world = new RAPIER.World({ x: 0, y: -9.81, z: 0 });
   world.timestep = STEP;
-  const terrain = new Terrain(meta.grid, terrainBuf, flagBuf, meta.water_level);
+  const terrain = new Terrain(meta.grid, terrainBuf, flagBuf, meta.water_level, tunnelBuf);
   scene.add(terrain.buildMeshes(new THREE.MeshLambertMaterial({ vertexColors: true })));
   terrain.buildCollider(RAPIER, world);
   const roads = new Roads(roadList);

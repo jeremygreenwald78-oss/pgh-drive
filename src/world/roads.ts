@@ -158,6 +158,26 @@ export class Roads {
     return group;
   }
 
+  /** True if another road's surface lies just outside this edge point at a similar height. */
+  private coveredByOther(r: Road, x: number, n: number, h: number, _side: number, _P: THREE.Vector3[]): boolean {
+    const ci = Math.floor(x / this.CELL), cj = Math.floor(n / this.CELL);
+    for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
+      const arr = this.grid.get(`${ci + di},${cj + dj}`);
+      if (!arr) continue;
+      for (let q = 0; q < arr.length; q += 2) {
+        const o = this.roads[arr[q]];
+        if (o === r || o.tu) continue;
+        const k = arr[q + 1] * 3, p = o.p;
+        const ax = p[k], an = p[k + 1], vx = p[k + 3] - ax, vn = p[k + 4] - an, L2 = vx * vx + vn * vn || 1;
+        const t = Math.min(1, Math.max(0, ((x - ax) * vx + (n - an) * vn) / L2));
+        const d = Math.hypot(x - ax - vx * t, n - an - vn * t);
+        const oh = p[k + 2] + (p[k + 5] - p[k + 2]) * t;
+        if (d < o.w / 2 + 1.0 && Math.abs(oh - h) < 2.0) return true;
+      }
+    }
+    return false;
+  }
+
   private paint(r: Road) {
     const label = `${r.bn} ${r.n}`;
     for (const [re, c] of BRIDGE_PAINT) if (re.test(label)) return new THREE.Color(c);
@@ -167,10 +187,19 @@ export class Roads {
   private bridge(r: Road, P: THREE.Vector3[], L: THREE.Vector3[], Rr: THREE.Vector3[], b: Bucket) {
     const paint = this.paint(r);
     const up = (arr: THREE.Vector3[], dy: number) => arr.map((p) => new THREE.Vector3(p.x, p.y + dy, p.z));
-    // barriers (1.1 m) on both edges, solid in physics
+    // barriers (1.1 m) on both edges, solid in physics, except where another road surface continues
+    // beside the edge at a similar height (ramp splits/merges, side-by-side carriageways).
     for (const [edge, sign] of [[L, -1], [Rr, 1]] as [THREE.Vector3[], number][]) {
-      const top = up(edge, 1.1);
-      for (const g of [b.vis, b.phys]) { ribbon(g, sign < 0 ? edge : top, sign < 0 ? top : edge, paint); ribbon(g, sign < 0 ? top : edge, sign < 0 ? edge : top, paint); }
+      const open = edge.map((p) => this.coveredByOther(r, p.x, -p.z, p.y, sign, P));
+      for (let i = 0; i < edge.length - 1; i++) {
+        if (open[i] || open[i + 1]) continue;
+        const a = edge[i], c = edge[i + 1];
+        const at: [number, number, number] = [a.x, a.y + 1.1, a.z], ct: [number, number, number] = [c.x, c.y + 1.1, c.z];
+        for (const g of [b.vis, b.phys]) {
+          g.quad([a.x, a.y, a.z], [c.x, c.y, c.z], ct, at, paint);
+          g.quad([a.x, a.y, a.z], at, ct, [c.x, c.y, c.z], paint);
+        }
+      }
     }
     // deck underside + fascia (1.6 m deep)
     const dl = up(L, -1.6), dr = up(Rr, -1.6);

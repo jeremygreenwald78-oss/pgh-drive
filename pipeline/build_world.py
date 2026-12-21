@@ -285,7 +285,21 @@ def main():
             ground_node_h[w["nids"][k]].append(float(hs[i]))
     node_h = {nid: float(np.mean(v)) for nid, v in ground_node_h.items()}
 
-    # bridges + tunnels: harmonic (length-weighted) interpolation between anchor nodes
+    # bridges + tunnels: harmonic (length-weighted) interpolation between anchor nodes,
+    # with OSM layer order enforced where decks overlap (e.g. the double-deck Fort Pitt Bridge).
+    syn = [-1]
+    for w in ways:  # densify elevated ways (synthetic node ids < 0) so constraints also hold mid-span
+        if w["bridge"] or w["tunnel"]:
+            nids, xy = [w["nids"][0]], [w["xy"][0]]
+            for k in range(1, len(w["nids"])):
+                a, b = w["xy"][k - 1], w["xy"][k]
+                m = int(math.dist(a, b) // 10)
+                for q in range(1, m + 1):
+                    t = q / (m + 1)
+                    nids.append(syn[0]); syn[0] -= 1
+                    xy.append((a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t))
+                nids.append(w["nids"][k]); xy.append(b)
+            w["nids"], w["xy"] = nids, xy
     elev_nodes, edges = set(), []
     for w in ways:
         if w["bridge"] or w["tunnel"]:
@@ -298,39 +312,92 @@ def main():
     for w in ways:
         for nid, xy in zip(w["nids"], w["xy"]):
             nid_xy[nid] = xy
-    anchors = {}
+    base_anchors = {}
     deg = defaultdict(int)
     for a, b, _ in edges:
         deg[a] += 1
         deg[b] += 1
     for nid in elev_nodes:
         if nid in node_h:
-            anchors[nid] = node_h[nid]
+            base_anchors[nid] = node_h[nid]
         elif deg[nid] == 1:  # dead end (usually clipped at bbox edge)
-            anchors[nid] = float(sample_grid(G, [nid_xy[nid][0]], [nid_xy[nid][1]])[0])
-    free = [nid for nid in elev_nodes if nid not in anchors]
-    fidx = {nid: i for i, nid in enumerate(free)}
-    if free:
-        Amat = lil_matrix((len(free), len(free)))
-        bvec = np.zeros(len(free))
-        for a, b, wgt in edges:
-            for u, v in ((a, b), (b, a)):
-                if u in fidx:
-                    i = fidx[u]
-                    Amat[i, i] += wgt
-                    if v in fidx:
-                        Amat[i, fidx[v]] -= wgt
-                    else:
-                        bvec[i] += wgt * anchors[v]
-        # nodes in components without anchors: tie weakly to DEM
-        for nid, i in fidx.items():
-            Amat[i, i] += 1e-6
-            bvec[i] += 1e-6 * float(sample_grid(G, [nid_xy[nid][0]], [nid_xy[nid][1]])[0])
-        sol = spsolve(Amat.tocsr(), bvec)
-        for nid, i in fidx.items():
-            node_h[nid] = float(sol[i])
-    for nid, h in anchors.items():
-        node_h.setdefault(nid, h)
+            base_anchors[nid] = float(sample_grid(G, [nid_xy[nid][0]], [nid_xy[nid][1]])[0])
+
+    def solve(anchors):
+        hh = dict(node_h)
+        free = [nid for nid in elev_nodes if nid not in anchors]
+        fidx = {nid: i for i, nid in enumerate(free)}
+        if free:
+            Amat = lil_matrix((len(free), len(free)))
+            bvec = np.zeros(len(free))
+            for a, b, wgt in edges:
+                for u, v in ((a, b), (b, a)):
+                    if u in fidx:
+                        i = fidx[u]
+                        Amat[i, i] += wgt
+                        if v in fidx:
+                            Amat[i, fidx[v]] -= wgt
+                        else:
+                            bvec[i] += wgt * anchors[v]
+            for nid, i in fidx.items():  # components without anchors: tie weakly to DEM
+                Amat[i, i] += 1e-6
+                bvec[i] += 1e-6 * float(sample_grid(G, [nid_xy[nid][0]], [nid_xy[nid][1]])[0])
+            sol = spsolve(Amat.tocsr(), bvec)
+            for nid, i in fidx.items():
+                hh[nid] = float(sol[i])
+        for nid, v in anchors.items():
+            hh[nid] = v
+        return hh
+
+    # segment index of every road for overlap tests
+    segs = []  # (way idx, k)
+    sgrid = defaultdict(list)
+    for wi, w in enumerate(ways):
+        for k in range(len(w["nids"]) - 1):
+            a, b = w["xy"][k], w["xy"][k + 1]
+            si = len(segs); segs.append((wi, k))
+            for gx in range(int(min(a[0], b[0]) // 20) - 1, int(max(a[0], b[0]) // 20) + 2):
+                for gy in range(int(min(a[1], b[1]) // 20) - 1, int(max(a[1], b[1]) // 20) + 2):
+                    sgrid[(gx, gy)].append(si)
+    way_nodes = [set(w["nids"]) for w in ways]
+    anchors = dict(base_anchors)
+    deck_fixes = 0
+    for it in range(8):
+        hh = solve(anchors)
+        changed = 0
+        for wi, w in enumerate(ways):
+            if not (w["bridge"] or w["tunnel"]) or w["tunnel"]:
+                continue
+            for nid, (x, n) in zip(w["nids"], w["xy"]):
+                need = None
+                for si in sgrid.get((int(x // 20), int(n // 20)), ()):
+                    wj, k = segs[si]
+                    o = ways[wj]
+                    if wj == wi or o["layer"] >= w["layer"] or o["tunnel"] or (way_nodes[wj] & way_nodes[wi]):
+                        continue
+                    a, b = o["xy"][k], o["xy"][k + 1]
+                    ab = (b[0] - a[0], b[1] - a[1]); L2 = ab[0] ** 2 + ab[1] ** 2 or 1e-9
+                    t = max(0.0, min(1.0, ((x - a[0]) * ab[0] + (n - a[1]) * ab[1]) / L2))
+                    d = math.hypot(x - a[0] - t * ab[0], n - a[1] - t * ab[1])
+                    if d > (w["width"] + o["width"]) / 2 - 0.5:
+                        continue
+                    ha, hb = hh.get(o["nids"][k]), hh.get(o["nids"][k + 1])
+                    if ha is None or hb is None:
+                        continue
+                    req = ha + (hb - ha) * t + (6.0 if o["bridge"] else 5.0)
+                    need = req if need is None else max(need, req)
+                if need is not None and hh.get(nid, -1e9) < need - 0.05:
+                    if nid in base_anchors and nid not in anchors:
+                        continue
+                    if nid in base_anchors and anchors.get(nid) == base_anchors[nid] and nid in node_h:
+                        continue  # ground-anchored node: leave it (reported by validation)
+                    anchors[nid] = need
+                    changed += 1
+        deck_fixes += changed
+        if not changed:
+            break
+    node_h = hh
+    print(f"[decks] layer-order constraints applied to {deck_fixes} nodes in {it + 1} passes")
     for nid, adj in road_ov.get("_node_height_offsets", {}).items():
         node_h[int(nid)] = node_h.get(int(nid), 0) + float(adj)
 
@@ -363,14 +430,15 @@ def main():
     best_d = np.full(h.shape, np.inf)
     target = np.full(h.shape, np.nan)
     hole_target = np.full(h.shape, np.inf)
+    bridge_cut = np.full(h.shape, np.inf)
+    tun_phys = np.full(h.shape, np.inf)  # physics-only trench along tunnels (render terrain unchanged)  # where a hillside rises above a bridge deck (portals, abutments)
     cell = G["cell"]
     for r in out_roads:
         P = np.array(r["p"]).reshape(-1, 3)
         half = r["w"] / 2
         tunnel = r["tu"] == 1
-        if r["br"] and not tunnel:
-            continue
-        reach = half + (6.0 if tunnel else 3.0)
+        bridge = bool(r["br"]) and not tunnel
+        reach = max(half + (6.0 if tunnel else 2.0 if bridge else 3.0), 1.45 * cell)
         for a, b in zip(P, P[1:]):
             lo_x, hi_x = min(a[0], b[0]) - reach, max(a[0], b[0]) + reach
             lo_n, hi_n = min(a[1], b[1]) - reach, max(a[1], b[1]) + reach
@@ -388,10 +456,18 @@ def main():
             dist = np.hypot(GX - px, GN - pn)
             ph = a[2] + t * (b[2] - a[2])
             sl = (slice(j0, j1 + 1), slice(i0, i1 + 1))
+            if bridge:
+                m = (dist <= reach) & (G["h"][sl] > ph - 1.2)
+                bridge_cut[sl] = np.where(m, np.minimum(bridge_cut[sl], ph - 1.2), bridge_cut[sl])
+                continue
             if tunnel:
+                mt = dist <= half + 3.0
+                tun_phys[sl] = np.where(mt, np.minimum(tun_phys[sl], ph - 2.5), tun_phys[sl])
                 m = (dist <= reach) & (G["h"][sl] < ph + TUNNEL_CLEARANCE)
                 hole_target[sl] = np.where(m, np.minimum(hole_target[sl], ph - 2.5), hole_target[sl])
                 continue
+            m2 = dist <= max(half + 0.4, 1.45 * cell)  # cap even where another road's carve raised the ground
+            bridge_cut[sl] = np.where(m2, np.minimum(bridge_cut[sl], ph - 0.25), bridge_cut[sl])
             sd = dist - half  # signed distance outside the road edge
             m = (dist <= reach) & (sd < best_d[sl])
             best_d[sl] = np.where(m, sd, best_d[sl])
@@ -402,6 +478,8 @@ def main():
     wgt[road_cells] = np.clip(1 - (best_d[road_cells] - 0.5) / 2.5, 0, 1)
     carved = road_cells & ~water
     h[carved] = h[carved] * (1 - wgt[carved]) + (target[carved] - 0.25) * wgt[carved]
+    cut = np.isfinite(bridge_cut)
+    h[cut] = np.minimum(h[cut], bridge_cut[cut])
     holes = np.isfinite(hole_target)
     flags[holes] |= 2
     h[holes] = np.minimum(h[holes], hole_target[holes])
@@ -504,6 +582,12 @@ def main():
     hmin = float(np.floor(h.min()))
     q = np.clip(np.round((h - hmin) / H_QUANT), 0, 65535).astype("<u2")
     q.tofile(os.path.join(args.out, "terrain.bin"))
+    tp = np.isfinite(tun_phys) & (tun_phys < h)
+    idx = np.flatnonzero(tp.ravel()).astype("<u4")
+    tq = np.clip(np.round((tun_phys.ravel()[idx] - hmin) / H_QUANT), 0, 65535).astype("<u2")
+    with open(os.path.join(args.out, "terrain_tunnels.bin"), "wb") as fh:
+        fh.write(np.array([idx.size], "<u4").tobytes()); fh.write(idx.tobytes()); fh.write(tq.tobytes())
+    print(f"[tunnels] physics trench cells: {idx.size}")
     flags.tofile(os.path.join(args.out, "terrain_flags.bin"))
     json.dump(out_roads, open(os.path.join(args.out, "roads.json"), "w"), separators=(",", ":"))
     json.dump(out_b, open(os.path.join(args.out, "buildings.json"), "w"), separators=(",", ":"))
@@ -516,6 +600,20 @@ def main():
 
     # 10. validation
     rep = validate(out_roads, out_b, n_h, G, wl, spawn, xmax - xmin, nmax - nmin)
+    # driveability: final terrain must not rise above any non-tunnel road surface (it blocks the car)
+    Gf = dict(G); Gf["h"] = h
+    blocked = []
+    for r in out_roads:
+        if r["tu"]:
+            continue
+        P = np.array(r["p"]).reshape(-1, 3)
+        over = sample_grid(Gf, P[:, 0], P[:, 1]) - P[:, 2]
+        k = int(np.argmax(over))
+        if over[k] > 0.3:
+            blocked.append(f"terrain {over[k]:.1f} m above '{r['n'] or r['c']}' (way {r['id']}) at x={P[k,0]:.0f} n={P[k,1]:.0f}")
+    rep["terrain_above_road"] = len(blocked)
+    rep["issues"] = blocked[:30] + rep["issues"]
+    rep["issue_count"] += len(blocked)
     rep["build_seconds"] = round(time.time() - t0, 1)
     rep["outlines_replaced_by_parts"] = n_skipped_outlines
     json.dump(rep, open(os.path.join(args.out, "report.json"), "w"), indent=1)

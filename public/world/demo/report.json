@@ -31,22 +31,19 @@
  "max_ground_grade_pct": 35.0,
  "water_level_m": 216.35,
  "spawn": {
-  "x": -292.2,
-  "n": -591.4,
-  "heading": 55.2,
+  "x": -293.3,
+  "n": -592.2,
+  "heading": 55.7,
   "source": "fort_pitt_tunnel_inbound"
  },
  "issues": [
   "bridge 'Roberto Clemente Bridge' (way 11713124) only 7.7 m above water",
-  "bridge 'I 279' (way 24956997) only 6.9 m above water",
-  "bridge 'David McCullough Bridge' (way 28388796) only 7.0 m above water",
   "bridge 'Andy Warhol Bridge' (way 28388921) only 7.2 m above water",
-  "bridge 'Penn-Lincoln Parkway East' (way 54210157) only 6.8 m above water",
   "bridge 'Rachel Carson Bridge' (way 55178637) only 6.8 m above water",
-  "grade 35% on 'Heinz Street' (way 459489064) - check DEM/bridge tags",
-  "bridge 'David McCullough Bridge' (way 465555707) only 7.8 m above water"
+  "grade 35% on 'Heinz Street' (way 459489064) - check DEM/bridge tags"
  ],
- "issue_count": 8,
- "build_seconds": 4.7,
+ "issue_count": 4,
+ "terrain_above_road": 0,
+ "build_seconds": 6.2,
  "outlines_replaced_by_parts": 25
 }

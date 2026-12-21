@@ -34,7 +34,7 @@ function windowTexture(): THREE.Texture {
 }
 
 export function buildBuildings(list: Building[], R: typeof RAPIER_T, world: RAPIER_T.World) {
-  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: windowTexture() });
+  const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: typeof document !== 'undefined' ? windowTexture() : null });
   const buckets = new Map<string, GeoBuilder>();
   const col = new THREE.Color(), roof = new THREE.Color();
   for (const b of list) {
