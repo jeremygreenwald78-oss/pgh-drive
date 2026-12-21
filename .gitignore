@@ -1,0 +1,7 @@
+node_modules/
+dist/
+data/raw/
+public/world/synthetic/
+tests/shots/
+*.log
+.DS_Store

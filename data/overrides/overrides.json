@@ -1,0 +1,6 @@
+{
+  "_doc": "Hand fixes that survive every pipeline rebuild. Keys are OSM ids. See docs/A-todays-build-plan.md section A.7.",
+  "drop_ways": [],
+  "roads": {},
+  "buildings": {}
+}

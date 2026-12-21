@@ -1,0 +1,28 @@
+{
+  "name": "pgh-drive",
+  "version": "1.0.0",
+  "description": "Open-world driving game in a street-accurate Pittsburgh (browser).",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview --port 4173",
+    "typecheck": "tsc --noEmit",
+    "test:physics": "tsx tests/physics.test.ts",
+    "world:demo": "python3 pipeline/build_world.py --osm data/raw/demo.osm --dem data/raw/dem_demo.tif --bbox 40.422,-80.035,40.455,-79.985 --out public/world/demo",
+    "world:synthetic": "python3 pipeline/make_synthetic.py && python3 pipeline/build_world.py --osm data/raw/synthetic.osm --dem data/raw/synthetic_dem.tif --bbox 40.422,-80.035,40.455,-79.985 --out public/world/synthetic"
+  },
+  "author": "",
+  "license": "UNLICENSED",
+  "dependencies": {
+    "@dimforge/rapier3d-compat": "^0.21.0",
+    "three": "^0.188.0"
+  },
+  "devDependencies": {
+    "@types/three": "^0.187.0",
+    "puppeteer-core": "^26.3.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.5"
+  },
+  "type": "module"
+}

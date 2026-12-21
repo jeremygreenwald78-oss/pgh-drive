@@ -1,0 +1,60 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns=%22http://www.w3.org/2000/svg%22 viewBox=%220 0 16 16%22%3E%3Crect width=%2216%22 height=%2216%22 rx=%223%22 fill=%22%23111%22/%3E%3Cpath d=%22M3 12h10M8 3v9%22 stroke=%22%23ffb612%22 stroke-width=%222%22/%3E%3C/svg%3E" />
+  <title>Pittsburgh Left (working title) — drive real Pittsburgh in your browser</title>
+  <meta name="description" content="A free driving game set in a street-accurate Pittsburgh. Plays instantly in your browser." />
+  <style>
+    :root { --ink: #f4efe6; --gold: #ffb612; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; background: #111; color: var(--ink); font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif; }
+    #game canvas { display: block; }
+    .hidden { display: none !important; }
+    .panel { position: fixed; inset: 0; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 14px; text-align: center; }
+    #loading { background: #14171a; z-index: 20; }
+    #loading .track { width: min(320px, 70vw); height: 6px; background: #2a2f35; border-radius: 3px; overflow: hidden; }
+    #bar { height: 100%; width: 0; background: var(--gold); transition: width .2s; }
+    #title { z-index: 10; background: linear-gradient(180deg, rgba(10,12,14,.75), rgba(10,12,14,.2) 60%, rgba(10,12,14,.6)); }
+    h1 { margin: 0; font-size: clamp(36px, 7vw, 76px); letter-spacing: .02em; font-weight: 900; text-shadow: 0 3px 18px #000; }
+    h1 span { color: var(--gold); }
+    .sub { opacity: .85; margin: 0; }
+    #play { font: 800 20px system-ui; padding: 14px 44px; border: 0; border-radius: 999px; background: var(--gold); color: #111; cursor: pointer; }
+    .keys { font-size: 13px; opacity: .75; }
+    #hud-speed { position: fixed; right: 22px; bottom: 18px; text-align: right; text-shadow: 0 2px 8px #000; }
+    #speed { font: 900 54px/1 system-ui; font-variant-numeric: tabular-nums; }
+    #hud-speed small { display: block; font-weight: 700; opacity: .8; letter-spacing: .15em; }
+    #street { position: fixed; left: 50%; bottom: 22px; transform: translateX(-50%); background: #1f5a2c; border: 2px solid #f4efe6; border-radius: 6px; padding: 5px 14px; font-weight: 800; letter-spacing: .03em; box-shadow: 0 3px 10px rgba(0,0,0,.4); }
+    #minimap { position: fixed; left: 18px; bottom: 18px; width: 200px; height: 200px; border-radius: 50%; border: 3px solid rgba(244,239,230,.85); box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+    #help { position: fixed; top: 14px; right: 14px; background: rgba(15,17,20,.7); padding: 10px 14px; border-radius: 8px; font-size: 13px; line-height: 1.6; }
+    #toast { position: fixed; top: 18px; left: 50%; transform: translate(-50%, -80px); background: rgba(15,17,20,.85); padding: 10px 18px; border-radius: 8px; transition: transform .3s; font-weight: 600; max-width: 90vw; }
+    #toast.show { transform: translate(-50%, 0); }
+    #fps { position: fixed; top: 8px; left: 10px; font: 12px ui-monospace, monospace; background: rgba(0,0,0,.5); padding: 3px 6px; }
+    #attrib { position: fixed; right: 8px; top: auto; bottom: 2px; font-size: 10px; opacity: .6; transform: translateY(-86px); }
+    kbd { background: #2a2f35; border-radius: 4px; padding: 1px 6px; font-family: inherit; }
+  </style>
+</head>
+<body>
+  <div id="game"></div>
+  <div id="loading" class="panel"><h1>PITTSBURGH <span>LEFT</span></h1><div class="track"><div id="bar"></div></div><p id="status" class="sub">Loading…</p></div>
+  <div id="title" class="panel">
+    <h1>PITTSBURGH <span>LEFT</span></h1>
+    <p class="sub">The real city, street by street. You're inbound in the Fort Pitt Tunnel.</p>
+    <button id="play">DRIVE</button>
+    <p class="keys"><kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> or arrows · <kbd>Space</kbd> handbrake · <kbd>R</kbd> reset · <kbd>L</kbd> share your spot</p>
+  </div>
+  <canvas id="minimap" width="220" height="220"></canvas>
+  <div id="street" class="hidden"></div>
+  <div id="hud-speed"><div id="speed">0</div><small>MPH</small></div>
+  <div id="help">
+    <b>Drive</b> <kbd>W</kbd>/<kbd>↑</kbd> · <b>Brake/Reverse</b> <kbd>S</kbd>/<kbd>↓</kbd> · <b>Steer</b> <kbd>A</kbd><kbd>D</kbd><br />
+    <kbd>Space</kbd> handbrake · <kbd>C</kbd> camera · <kbd>R</kbd> reset · <kbd>M</kbd> map zoom<br />
+    <kbd>L</kbd> copy a link to this spot · <kbd>H</kbd> hide help · <kbd>`</kbd> fps
+  </div>
+  <div id="toast"></div>
+  <div id="fps" class="hidden"></div>
+  <div id="attrib"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>

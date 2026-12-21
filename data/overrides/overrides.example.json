@@ -1,0 +1,9 @@
+{
+  "spawn": { "lat": 40.43395, "lon": -80.02040, "heading_deg": 40 },
+  "drop_ways": [123456789],
+  "roads": {
+    "987654321": { "tags": { "lanes": "3", "oneway": "yes" } },
+    "_node_height_offsets": { "1122334455": 1.5 }
+  },
+  "buildings": { "w55667788": { "tags": { "height": "256" } } }
+}

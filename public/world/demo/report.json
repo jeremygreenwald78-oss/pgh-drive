@@ -1,0 +1,52 @@
+{
+ "area_km2": 15.52,
+ "extent_m": [
+  4240,
+  3660
+ ],
+ "road_ways": 2586,
+ "road_km_by_class": {
+  "residential": 81.39,
+  "service": 42.8,
+  "motorway_link": 29.78,
+  "secondary": 29.53,
+  "tertiary": 27.85,
+  "motorway": 25.42,
+  "primary": 23.54,
+  "trunk": 8.28,
+  "unclassified": 7.14,
+  "trunk_link": 3.55,
+  "primary_link": 3.08,
+  "secondary_link": 1.29,
+  "living_street": 0.12,
+  "tertiary_link": 0.08
+ },
+ "road_km_total": 283.8,
+ "named_ways_pct": 68.8,
+ "oneway_ways": 1133,
+ "bridge_ways": 232,
+ "tunnel_ways": 30,
+ "buildings": 8421,
+ "buildings_with_height_pct": 9.4,
+ "max_ground_grade_pct": 35.0,
+ "water_level_m": 216.35,
+ "spawn": {
+  "x": -292.2,
+  "n": -591.4,
+  "heading": 55.2,
+  "source": "fort_pitt_tunnel_inbound"
+ },
+ "issues": [
+  "bridge 'Roberto Clemente Bridge' (way 11713124) only 7.7 m above water",
+  "bridge 'I 279' (way 24956997) only 6.9 m above water",
+  "bridge 'David McCullough Bridge' (way 28388796) only 7.0 m above water",
+  "bridge 'Andy Warhol Bridge' (way 28388921) only 7.2 m above water",
+  "bridge 'Penn-Lincoln Parkway East' (way 54210157) only 6.8 m above water",
+  "bridge 'Rachel Carson Bridge' (way 55178637) only 6.8 m above water",
+  "grade 35% on 'Heinz Street' (way 459489064) - check DEM/bridge tags",
+  "bridge 'David McCullough Bridge' (way 465555707) only 7.8 m above water"
+ ],
+ "issue_count": 8,
+ "build_seconds": 4.7,
+ "outlines_replaced_by_parts": 25
+}
