@@ -431,7 +431,8 @@ def main():
     target = np.full(h.shape, np.nan)
     hole_target = np.full(h.shape, np.inf)
     bridge_cut = np.full(h.shape, np.inf)
-    tun_phys = np.full(h.shape, np.inf)  # physics-only trench along tunnels (render terrain unchanged)  # where a hillside rises above a bridge deck (portals, abutments)
+    tun_phys = np.full(h.shape, np.inf)
+    road_ceiling = np.full(h.shape, np.inf)  # ground roads: terrain never above road - 0.25  # physics-only trench along tunnels (render terrain unchanged)  # where a hillside rises above a bridge deck (portals, abutments)
     cell = G["cell"]
     for r in out_roads:
         P = np.array(r["p"]).reshape(-1, 3)
@@ -467,7 +468,7 @@ def main():
                 hole_target[sl] = np.where(m, np.minimum(hole_target[sl], ph - 2.5), hole_target[sl])
                 continue
             m2 = dist <= max(half + 0.4, 1.45 * cell)  # cap even where another road's carve raised the ground
-            bridge_cut[sl] = np.where(m2, np.minimum(bridge_cut[sl], ph - 0.25), bridge_cut[sl])
+            road_ceiling[sl] = np.where(m2, np.minimum(road_ceiling[sl], ph - 0.25), road_ceiling[sl])
             sd = dist - half  # signed distance outside the road edge
             m = (dist <= reach) & (sd < best_d[sl])
             best_d[sl] = np.where(m, sd, best_d[sl])
@@ -478,7 +479,10 @@ def main():
     wgt[road_cells] = np.clip(1 - (best_d[road_cells] - 0.5) / 2.5, 0, 1)
     carved = road_cells & ~water
     h[carved] = h[carved] * (1 - wgt[carved]) + (target[carved] - 0.25) * wgt[carved]
-    cut = np.isfinite(bridge_cut)
+    flags[road_cells & (best_d <= 0.0) & ~water] |= 16  # inside a ground road: physics surface = road surface
+    rc = np.isfinite(road_ceiling)
+    h[rc] = np.minimum(h[rc], road_ceiling[rc])
+    cut = np.isfinite(bridge_cut) & ((flags & 16) == 0)  # never dig a trough where a ground road meets a bridge
     h[cut] = np.minimum(h[cut], bridge_cut[cut])
     holes = np.isfinite(hole_target)
     flags[holes] |= 2
@@ -494,6 +498,20 @@ def main():
     part_pts = [Point(*ll_to_local(*Polygon(b["ring"]).representative_point().coords[0])) for b in rd.buildings if b["part"]]
     tree = STRtree(part_pts) if part_pts else None
     n_skipped_outlines = 0
+    from shapely.geometry import LineString
+    from shapely.ops import unary_union
+    corridors, corr_h = [], []
+    for r in out_roads:
+        if r["tu"]:
+            continue
+        P = np.array(r["p"]).reshape(-1, 3)
+        if len(P) < 2:
+            continue
+        corridors.append(LineString(P[:, :2]).buffer(r["w"] / 2, cap_style=2, join_style=2))
+        corr_h.append((float(P[:, 2].min()), float(P[:, 2].max())))
+    ctree = STRtree(corridors)
+    n_clipped = n_raised = 0
+    OVER_ROAD = {"roof", "canopy", "carport", "bridge", "skywalk"}
     for b in rd.buildings:
         t = dict(b["tags"])
         t.update(bov.get(b["id"], {}).get("tags", {}))
@@ -513,6 +531,26 @@ def main():
             if len(hits):
                 n_skipped_outlines += 1
                 continue
+        # keep buildings out of the road: clip footprints; structures that mostly cover a road are lifted over it
+        lift_to = None
+        gh = float(sample_grid(G, [poly.centroid.x], [poly.centroid.y])[0])
+        est_top = gh + (num(t.get("height")) or (num(t.get("building:levels")) or 3) * 3.3)
+        hits = [i for i in ctree.query(poly) if corridors[i].intersects(poly)
+                and corr_h[i][0] < est_top and corr_h[i][1] > gh - 3.0]
+        if hits:
+            road_union = unary_union([corridors[i] for i in hits])
+            rest = poly.difference(road_union)
+            if t.get("building") in OVER_ROAD or t.get("layer", "0").lstrip("-").isdigit() and int(t.get("layer", "0")) > 0 \
+                    or rest.area < 0.4 * poly.area:
+                lift_to = max(corr_h[i][1] for i in hits)
+                n_raised += 1
+            else:
+                if rest.geom_type == "MultiPolygon":
+                    rest = max(rest.geoms, key=lambda g: g.area)
+                if rest.geom_type != "Polygon" or rest.area < 12:
+                    continue
+                poly = rest.simplify(0.3)
+                n_clipped += 1
         coords = list(poly.exterior.coords)[:-1]
         if Polygon(coords).exterior.is_ccw is False:
             coords.reverse()
@@ -532,6 +570,9 @@ def main():
         if min_h >= height:
             min_h = 0.0
         base = float(hs.min()) - 0.5
+        if lift_to is not None:  # skywalk / canopy / structure over a street: start 5 m above the highest road under it
+            min_h = max(min_h, lift_to + 5.0 - (base + 0.5))
+            height = max(height, min_h + 3.5)
         # buildings over a tunnel cut (portal/ventilation buildings) sit on top of the portal, not in the road
         ci = np.clip(((np.array([c[0] for c in coords] + [cx]) - xmin) / cell).round().astype(int), 0, G["nx"] - 1)
         cj = np.clip(((np.array([c[1] for c in coords] + [cn]) - nmin) / cell).round().astype(int), 0, G["ny"] - 1)
@@ -616,6 +657,8 @@ def main():
     rep["issue_count"] += len(blocked)
     rep["build_seconds"] = round(time.time() - t0, 1)
     rep["outlines_replaced_by_parts"] = n_skipped_outlines
+    rep["buildings_clipped_from_roads"] = n_clipped
+    rep["buildings_lifted_over_roads"] = n_raised
     json.dump(rep, open(os.path.join(args.out, "report.json"), "w"), indent=1)
     print(json.dumps(rep, indent=1))
     sizes = {f: os.path.getsize(os.path.join(args.out, f)) for f in os.listdir(args.out)}

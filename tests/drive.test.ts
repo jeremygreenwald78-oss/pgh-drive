@@ -18,7 +18,7 @@ const terrain = new Terrain(meta.grid, buf('terrain.bin'), buf('terrain_flags.bi
 terrain.buildCollider(R, W);
 const roads = new Roads(JSON.parse(readFileSync(dir + 'roads.json', 'utf8')));
 const m = new THREE.MeshBasicMaterial();
-roads.build(R, W, { road: m, mark: m, glow: m, tunnel: m });
+roads.build(R, W, { road: m, mark: m, glow: m, tunnel: m }, undefined, terrain);
 buildBuildings(JSON.parse(readFileSync(dir + 'buildings.json', 'utf8')), R, W);
 const car = new Car(R, W, HATCHBACK);
 let sx = meta.spawn.x, sn = meta.spawn.n, sh = meta.spawn.heading;

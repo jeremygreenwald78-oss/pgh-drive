@@ -33,7 +33,7 @@ function windowTexture(): THREE.Texture {
   return t;
 }
 
-export function buildBuildings(list: Building[], R: typeof RAPIER_T, world: RAPIER_T.World) {
+export function buildBuildings(list: Building[], R: typeof RAPIER_T, world: RAPIER_T.World, registry?: Map<number, string>) {
   const mat = new THREE.MeshLambertMaterial({ vertexColors: true, map: typeof document !== 'undefined' ? windowTexture() : null });
   const buckets = new Map<string, GeoBuilder>();
   const col = new THREE.Color(), roof = new THREE.Color();
@@ -82,7 +82,8 @@ export function buildBuildings(list: Building[], R: typeof RAPIER_T, world: RAPI
     mesh.matrixAutoUpdate = false;
     group.add(mesh);
     const t = g.trimesh();
-    world.createCollider(R.ColliderDesc.trimesh(t.vertices, t.indices).setFriction(0.4));
+    const c = world.createCollider(R.ColliderDesc.trimesh(t.vertices, t.indices).setFriction(0.4));
+    registry?.set(c.handle, 'building');
   }
   return group;
 }

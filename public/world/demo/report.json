@@ -26,7 +26,7 @@
  "oneway_ways": 1133,
  "bridge_ways": 232,
  "tunnel_ways": 30,
- "buildings": 8421,
+ "buildings": 8420,
  "buildings_with_height_pct": 9.4,
  "max_ground_grade_pct": 35.0,
  "water_level_m": 216.35,
@@ -44,6 +44,8 @@
  ],
  "issue_count": 4,
  "terrain_above_road": 0,
- "build_seconds": 6.2,
- "outlines_replaced_by_parts": 25
+ "build_seconds": 6.3,
+ "outlines_replaced_by_parts": 25,
+ "buildings_clipped_from_roads": 352,
+ "buildings_lifted_over_roads": 14
 }

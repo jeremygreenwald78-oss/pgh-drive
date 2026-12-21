@@ -1331,7 +1331,7 @@
   "osm_file": "demo.osm",
   "osm_sha1": "89f697372a97",
   "dem_sha1": "c303bf749ed3",
-  "built_utc": "2026-12-21T18:41:42Z",
+  "built_utc": "2026-12-21T18:53:16Z",
   "dem_file": "dem_demo.tif",
   "dem_crs": "EPSG:4326",
   "dem_res": [

@@ -75,7 +75,7 @@ async function main() {
     mark: new THREE.MeshLambertMaterial({ vertexColors: true, polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
     glow: new THREE.MeshBasicMaterial({ color: '#fff1c8' }),
     tunnel: new THREE.MeshBasicMaterial({ vertexColors: true, fog: false }), // artificially lit: ignore the sun
-  }));
+  }, undefined, terrain));
   scene.add(buildBuildings(buildingList, RAPIER, world));
   const water = new THREE.Mesh(new THREE.PlaneGeometry(40000, 40000),
     new THREE.MeshStandardMaterial({ color: '#2d4f5e', roughness: 0.18, metalness: 0.35 }));

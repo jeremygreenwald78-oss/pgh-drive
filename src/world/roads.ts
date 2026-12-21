@@ -50,7 +50,7 @@ function rights(P: THREE.Vector3[]): { rx: number; rz: number; s: number }[] {
   return out;
 }
 
-interface Bucket { vis: GeoBuilder; mark: GeoBuilder; phys: GeoBuilder; glow: GeoBuilder; tun: GeoBuilder }
+interface Bucket { vis: GeoBuilder; mark: GeoBuilder; phys: GeoBuilder; glow: GeoBuilder; tun: GeoBuilder; rail: GeoBuilder; tphys: GeoBuilder }
 
 export class Roads {
   roads: Road[];
@@ -105,14 +105,15 @@ export class Roads {
   }
 
   /** Builds merged meshes per 512 m chunk and fixed trimesh colliders. */
-  build(R: typeof RAPIER_T, world: RAPIER_T.World, mats: { road: THREE.Material; mark: THREE.Material; glow: THREE.Material; tunnel: THREE.Material }) {
+  build(R: typeof RAPIER_T, world: RAPIER_T.World, mats: { road: THREE.Material; mark: THREE.Material; glow: THREE.Material; tunnel: THREE.Material }, registry?: Map<number, string>,
+    ground?: { heightAt(x: number, n: number): number; isWater(x: number, n: number): boolean }) {
     const group = new THREE.Group();
     group.name = 'roads';
     const buckets = new Map<string, Bucket>();
     const bucket = (p: THREE.Vector3) => {
       const key = chunkKey(p.x, p.z);
       let b = buckets.get(key);
-      if (!b) buckets.set(key, (b = { vis: new GeoBuilder(), mark: new GeoBuilder(), phys: new GeoBuilder(), glow: new GeoBuilder(), tun: new GeoBuilder() }));
+      if (!b) buckets.set(key, (b = { vis: new GeoBuilder(), mark: new GeoBuilder(), phys: new GeoBuilder(), glow: new GeoBuilder(), tun: new GeoBuilder(), rail: new GeoBuilder(), tphys: new GeoBuilder() }));
       return b;
     };
     // tunnel portals = tunnel way endpoints not shared with another tunnel way
@@ -133,7 +134,7 @@ export class Roads {
       const surf = r.c === 'service' || r.c === 'living_street' ? ASPHALT_OLD : ASPHALT;
       // deck / road surface (shared verts along the ribbon)
       ribbon(b.vis, L, Rr, surf);
-      ribbon(b.phys, L, Rr, surf);
+      if (r.br || r.tu) ribbon(b.phys, L, Rr, surf); // ground roads drive on the carved terrain (no ledges between overlapping ribbons)
       if (!r.br && !r.tu) {
         // curbs/skirts hide gaps where the 4 m terrain grid differs from the road
         const dropL = L.map((p) => new THREE.Vector3(p.x, p.y - 1.6, p.z));
@@ -141,8 +142,8 @@ export class Roads {
         ribbon(b.vis, dropL, L, CURB);
         ribbon(b.vis, Rr, dropR, CURB);
       }
-      if (r.br) this.bridge(r, P, L, Rr, b);
-      if (r.tu) this.tunnel(r, P, L, Rr, b, tEnds);
+      if (r.br) this.bridge(r, P, L, Rr, b, ground);
+      if (r.tu) this.tunnel(r, P, L, Rr, b, tEnds, ground);
       this.markings(r, P, Rv, lift, b.mark);
     }
     for (const [, b] of buckets) {
@@ -150,9 +151,11 @@ export class Roads {
       if (b.mark.vertexCount) group.add(fixedMesh(b.mark.geometry(), mats.mark));
       if (b.glow.vertexCount) group.add(fixedMesh(b.glow.geometry(), mats.glow));
       if (b.tun.vertexCount) group.add(fixedMesh(b.tun.geometry(), mats.tunnel));
-      if (b.phys.vertexCount) {
-        const t = b.phys.trimesh();
-        world.createCollider(R.ColliderDesc.trimesh(t.vertices, t.indices).setFriction(1.0));
+      for (const [g, kind] of [[b.phys, 'deck'], [b.rail, 'railing'], [b.tphys, 'tunnel']] as [GeoBuilder, string][]) {
+        if (!g.vertexCount) continue;
+        const t = g.trimesh();
+        const c = world.createCollider(R.ColliderDesc.trimesh(t.vertices, t.indices).setFriction(kind === 'deck' ? 1.0 : 0.3));
+        registry?.set(c.handle, kind);
       }
     }
     return group;
@@ -184,7 +187,8 @@ export class Roads {
     return new THREE.Color(DEFAULT_STEEL);
   }
 
-  private bridge(r: Road, P: THREE.Vector3[], L: THREE.Vector3[], Rr: THREE.Vector3[], b: Bucket) {
+  private bridge(r: Road, P: THREE.Vector3[], L: THREE.Vector3[], Rr: THREE.Vector3[], b: Bucket,
+    ground?: { heightAt(x: number, n: number): number; isWater(x: number, n: number): boolean }) {
     const paint = this.paint(r);
     const up = (arr: THREE.Vector3[], dy: number) => arr.map((p) => new THREE.Vector3(p.x, p.y + dy, p.z));
     // barriers (1.1 m) on both edges, solid in physics, except where another road surface continues
@@ -195,7 +199,7 @@ export class Roads {
         if (open[i] || open[i + 1]) continue;
         const a = edge[i], c = edge[i + 1];
         const at: [number, number, number] = [a.x, a.y + 1.1, a.z], ct: [number, number, number] = [c.x, c.y + 1.1, c.z];
-        for (const g of [b.vis, b.phys]) {
+        for (const g of [b.vis, b.rail]) {
           g.quad([a.x, a.y, a.z], [c.x, c.y, c.z], ct, at, paint);
           g.quad([a.x, a.y, a.z], at, ct, [c.x, c.y, c.z], paint);
         }
@@ -209,6 +213,9 @@ export class Roads {
     // generic arch superstructure for long spans [Tier 3 template; landmark bridges replaced later]
     const len = P.reduce((s, p, i) => (i ? s + p.distanceTo(P[i - 1]) : 0), 0);
     if (len < 150 || len > 700) return;
+    // only long, mostly-over-water spans get the arch (never over streets)
+    const wet = ground ? P.filter((p) => ground.isWater(p.x, -p.z)).length / P.length : 0;
+    if (wet < 0.5) return;
     const rise = Math.min(45, len * 0.14);
     const n = Math.max(12, Math.round(len / 8));
     const at = (arr: THREE.Vector3[], f: number) => {
@@ -236,30 +243,45 @@ export class Roads {
     }
   }
 
-  private tunnel(r: Road, P: THREE.Vector3[], L: THREE.Vector3[], Rr: THREE.Vector3[], b: Bucket, ends: Map<number, number>) {
+  private tunnel(r: Road, P: THREE.Vector3[], L: THREE.Vector3[], Rr: THREE.Vector3[], b: Bucket, ends: Map<number, number>,
+    ground?: { heightAt(x: number, n: number): number; isWater(x: number, n: number): boolean }) {
     const H = 6.2;
+    // walls and ceiling only where the tunnel is really underground (not underpasses beneath decks or plazas)
+    const under = P.map((p) => !ground || ground.heightAt(p.x, -p.z) > p.y + H + 1.5);
+    if (!under.some(Boolean)) return;
+    const runs: [number, number][] = [];
+    for (let i = 0; i < P.length; i++) {
+      if (!under[i]) continue;
+      let j = i; while (j + 1 < P.length && under[j + 1]) j++;
+      runs.push([Math.max(0, i - 1), Math.min(P.length - 1, j + 1)]); i = j;
+    }
     const up = (arr: THREE.Vector3[], dy: number) => arr.map((p) => new THREE.Vector3(p.x, p.y + dy, p.z));
-    const lt = up(L, H), rt = up(Rr, H);
-    for (const g of [b.tun, b.phys]) {
-      ribbon(g, lt, L, TUNNEL_WALL); // left wall, facing inward
-      ribbon(g, Rr, rt, TUNNEL_WALL); // right wall
-      ribbon(g, rt, lt, CONCRETE); // ceiling, facing down
+    for (const [i0, i1] of runs) {
+      if (i1 <= i0) continue;
+      const Ls = L.slice(i0, i1 + 1), Rs = Rr.slice(i0, i1 + 1), lt = up(Ls, H), rt = up(Rs, H);
+      for (const g of [b.tun, b.tphys]) {
+        ribbon(g, lt, Ls, TUNNEL_WALL); // left wall, facing inward
+        ribbon(g, Rs, rt, TUNNEL_WALL); // right wall
+        ribbon(g, rt, lt, CONCRETE); // ceiling, facing down
+      }
     }
     // light strip along the ceiling
     const cl = P.map((p) => new THREE.Vector3(p.x, p.y + H - 0.05, p.z));
     const Rv = rights(P);
     const sl = cl.map((p, i) => new THREE.Vector3(p.x - Rv[i].rx * 0.25, p.y, p.z - Rv[i].rz * 0.25));
     const sr = cl.map((p, i) => new THREE.Vector3(p.x + Rv[i].rx * 0.25, p.y, p.z + Rv[i].rz * 0.25));
-    ribbon(b.glow, sr, sl, WHITE);
+    for (const [i0, i1] of runs) if (i1 > i0) ribbon(b.glow, sr.slice(i0, i1 + 1), sl.slice(i0, i1 + 1), WHITE);
     // portal headwalls at open ends
     for (const [nid, i, sign] of [[r.a, 0, -1], [r.b, P.length - 1, 1]] as [number, number, number][]) {
       if ((ends.get(nid) || 0) !== 1) continue;
+      const inner = sign < 0 ? Math.min(3, P.length - 1) : Math.max(0, P.length - 4);
+      if (!under[inner]) continue; // no headwall where the 'tunnel' is open to the sky
       const j = sign < 0 ? 1 : P.length - 2;
       const fx = (P[i].x - P[j].x), fz = (P[i].z - P[j].z), fl = Math.hypot(fx, fz) || 1;
       const f: [number, number] = [fx / fl, fz / fl];
       const c = P[i], half = r.w / 2, wing = 9, wallH = 16;
       const side = (s: number): [number, number, number] => [c.x - f[1] * s, c.y, c.z + f[0] * s];
-      for (const g of [b.vis, b.phys]) {
+      for (const g of [b.vis, b.tphys]) {
         const pl = side(-(half + wing / 2)), pr = side(half + wing / 2);
         g.box([pl[0], c.y + wallH / 2 - 2, pl[2]], f, 1.2, wallH / 2, wing / 2, CONCRETE);
         g.box([pr[0], c.y + wallH / 2 - 2, pr[2]], f, 1.2, wallH / 2, wing / 2, CONCRETE);

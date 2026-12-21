@@ -152,7 +152,8 @@ export class Terrain {
       for (let r = 0; r <= nrows; r++) {
         const j = ny - 1 - r; // row 0 = most negative z = northern edge
         const k = j * nx + c;
-        heights[r + c * (nrows + 1)] = this.physOverride.get(k) ?? this.h[k];
+        // inside ground roads the physics surface sits at the road surface (render terrain is 0.25 m below it)
+        heights[r + c * (nrows + 1)] = this.physOverride.get(k) ?? (this.flags[k] & 16 ? this.h[k] + 0.33 : this.h[k]);
       }
     }
     const sx = ncols * cell, sz = nrows * cell;
